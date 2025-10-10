@@ -1,305 +1,243 @@
-# Dale's Fairwinds Interview Challenge
+# Dale's Fairwinds Challenge
 
-A Django web application designed to be deployed on AWS EKS using Terraform for infrastructure management, and provides easy-to-use scripts to build the infrastructure, deploy the application, and deploy updated Docker image from local to the EKS cluster.
+A Django web application deployed on AWS EKS using Terraform for infrastructure management. Features a one-click deployment script that provisions infrastructure with Terraform, builds and pushes Docker images from your local machine, and deploys the application to Kubernetes.
 
-## 🚀 Features
+## Features
 
-- **Django 5.2** - Python web framework
-- **Modern UI** - Responsive design with custom CSS
-- **Docker Ready** - Dockerfile provided to build and run site
-- **Kubernetes Deployment** - K8s deployment and ingress 
-- **Terraform Infrastructure** - AWS EKS cluster provisioning
+- **Django 5.2** - Modern Python web framework
+- **AWS EKS** - Managed Kubernetes cluster with auto-scaling
+- **Terraform IaC** - Complete infrastructure as code
+- **One-Click Deployment** - Automated build, push, and deploy
+- **ECR Integration** - Private Docker registry with lifecycle policies
+- **ALB Ingress** - AWS Load Balancer Controller for external access
+- **WhiteNoise** - Static file serving in production
 
-## 📁 Project Structure
+## Prerequisites
 
-```text
-fairwinds-challenge/
-├── django-site/           # Django application
-│   ├── fairwinds_challenge/
-│   │   ├── apps/
-│   │   │   └── site/     # Main website app
-│   │   ├── static/       # Static files (CSS, JS, images)
-│   │   ├── templates/    # HTML templates
-│   │   └── settings.py   # Django settings
-│   ├── requirements.txt  # Python dependencies
-│   ├── Dockerfile        # Container definition
-│   └── .dockerignore     # Docker ignore patterns
-├── k8s/                  # Kubernetes manifests
-│   └── deployment.yaml   # Deployment and Service config
-├── terraform/            # Infrastructure as Code
-│   ├── main.tf          # Terraform main configuration
-│   ├── eks.tf           # EKS cluster setup
-│   └── variables.tf     # Variable definitions
-├── run.sh               # Development server script
-└── README.md            # This file
+### Required Tools
+
+- **Docker** - For building container images
+- **Terraform** (>= 1.13.3) - Infrastructure provisioning
+- **AWS CLI** - AWS authentication and operations
+
+### AWS Requirements
+
+- AWS account with appropriate permissions:
+  - VPC, EC2, EKS
+  - ECR (Elastic Container Registry)
+  - IAM roles and policies
+  - Application Load Balancer
+- AWS CLI configured with credentials:
+
+  ```bash
+  aws configure
+  ```
+
+## Quick Start: One-Click Deployment
+
+The `oneclick.sh` script handles everything from infrastructure provisioning to application deployment.
+
+### Deploy Everything
+
+```bash
+./oneclick.sh
 ```
 
-## 🛠️ Prerequisites
+**What it does:**
 
-### For Local Development
+1. Validates prerequisites (Docker, Terraform, AWS CLI)
+2. Provisions AWS infrastructure (VPC, EKS cluster, ECR repository)
+3. Builds Docker image for linux/amd64
+4. Pushes image to ECR with unique timestamp tag
+5. Deploys application to Kubernetes
+6. Waits for ALB to be ready (up to 5 minutes)
+7. Outputs the application URL
 
-- Python 3.12+
-- pip
-- virtualenv (optional but recommended)
+**Expected output:**
 
-### For Docker
+```text
+Checking prerequisites...
+Verifying AWS credentials...
+Stage 1: Provisioning infrastructure...
+[Terraform output showing infrastructure changes]
+Building and pushing Docker image...
+Deploying application to Kubernetes...
+[Terraform output showing deployment changes]
+Waiting for ALB (up to 5 minutes)...
+Application URL: http://k8s-default-fairwind-xxxxx.us-west-2.elb.amazonaws.com
+```
 
-- Docker Desktop or Docker Engine
-- Docker Compose (optional)
+### Destroy Everything
 
-### For Kubernetes
+```bash
+./oneclick.sh --delete
+```
 
-- kubectl
-- Access to a Kubernetes cluster or Minikube/Kind for local testing
+**What it does:**
 
-### For AWS Deployment
+1. Removes Kubernetes workloads (deployment, service, ingress)
+2. Empties ECR repository (deletes all images)
+3. Destroys all AWS infrastructure (EKS, VPC, subnets, etc.)
 
-- Terraform 1.0+
-- AWS CLI configured with appropriate credentials
-- AWS account with EKS permissions
+**Alternative flags:**
 
-## 🏃 Running the Django site locally
+```bash
+./oneclick.sh -d
+./oneclick.sh delete
+```
 
-### Option 1: Local Development (Easiest)
+## Local Development
 
-1. **Clone the repository:**
+### Run Django Locally
 
-   ```bash
-   git clone <repository-url>
-   cd fairwinds-challenge/django-site
-   ```
+```bash
+cd django-site
+./run-local-django.sh
+```
 
-2. **Run the development server:**
+This script:
 
-   ```bash
-   ./run-local-django.sh
-   ```
+- Creates a Python virtual environment
+- Installs dependencies from `requirements.txt`
+- Collects static files
+- Starts Django development server on `http://127.0.0.1:8000`
 
-   This script will:
-   - Create a virtual environment
-   - Install dependencies
-   - Run database migrations
-   - Collect static files
-   - Start the Django development server
-
-3. **Access the application:**
-   Open your browser and navigate to `http://127.0.0.1:8000`
-
-### Option 2: Manual Setup
-
-1. **Navigate to the Django directory:**
-   ```bash
-   cd django-site/fairwinds_challenge
-   ```
-
-2. **Create and activate virtual environment:**
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-3. **Install dependencies:**
-   ```bash
-   pip install -r ../requirements.txt
-   ```
-
-4. **Run migrations:**
-   ```bash
-   python manage.py migrate
-   ```
-
-5. **Collect static files:**
-   ```bash
-   python manage.py collectstatic --noinput
-   ```
-
-6. **Create a superuser (optional):**
-   ```bash
-   python manage.py createsuperuser
-   ```
-
-7. **Start the development server:**
-   ```bash
-   python manage.py runserver
-   ```
-
-### Option 3: Docker
-
-1. **Build the Docker image:**
-   ```bash
-   cd django-site
-   docker build -t fairwinds-challenge:latest .
-   ```
-
-2. **Run the container:**
-   ```bash
-   docker run -p 8000:8000 fairwinds-challenge:latest
-   ```
-
-3. **Access the application:**
-   Navigate to `http://localhost:8000`
-
-### Option 4: Kubernetes (Local)
-
-1. **Build and load the image (for Minikube/Kind):**
-   ```bash
-   cd django-site
-   docker build -t fairwinds-challenge:latest .
-   
-   # For Minikube
-   minikube image load fairwinds-challenge:latest
-   
-   # For Kind
-   kind load docker-image fairwinds-challenge:latest
-   ```
-
-2. **Apply Kubernetes manifests:**
-   ```bash
-   kubectl apply -f k8s/deployment.yaml
-   ```
-
-3. **Check the deployment:**
-   ```bash
-   kubectl get deployments
-   kubectl get pods
-   kubectl get services
-   ```
-
-4. **Access the application:**
-   ```bash
-   # For Minikube
-   minikube service fairwinds-challenge-service
-   
-   # For Kind/other clusters
-   kubectl port-forward service/fairwinds-challenge-service 8000:80
-   ```
-
-## ☁️ AWS Deployment with Terraform
-
-### Prerequisites
-
-- AWS CLI configured: `aws configure`
-- Terraform installed
-- Appropriate AWS IAM permissions
-
-### Steps
-
-1. **Navigate to Terraform directory:**
-
-   ```bash
-   cd terraform
-   ```
-
-2. **Initialize Terraform:**
-
-   ```bash
-   terraform init
-   ```
-
-3. **Review the plan:**
-
-   ```bash
-   terraform plan
-   ```
-
-4. **Apply the configuration:**
-
-   ```bash
-   terraform apply
-   ```
-
-5. **Get EKS cluster credentials:**
-
-   ```bash
-   aws eks update-kubeconfig --name <cluster-name> --region us-east-1
-   ```
-
-6. **Build and push Docker image to ECR:**
-
-   ```bash
-   # Create ECR repository
-   aws ecr create-repository --repository-name fairwinds-challenge
-   
-   # Login to ECR
-   aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <account-id>.dkr.ecr.us-east-1.amazonaws.com
-   
-   # Build and tag
-   cd ../django-site
-   docker build -t fairwinds-challenge:latest .
-   docker tag fairwinds-challenge:latest <account-id>.dkr.ecr.us-east-1.amazonaws.com/fairwinds-challenge:latest
-   
-   # Push
-   docker push <account-id>.dkr.ecr.us-east-1.amazonaws.com/fairwinds-challenge:latest
-   ```
-
-7. **Update deployment.yaml with ECR image URL and deploy:**
-
-   ```bash
-   kubectl apply -f ../k8s/deployment.yaml
-   ```
-
-8. **Get the LoadBalancer URL:**
-
-   ```bash
-   kubectl get service fairwinds-challenge-service
-   ```
-
-## 📝 Application Pages
-
-- **Home Page** (`/`) - Welcome page with feature cards
-- **About Page** (`/about/`) - Information about the project
-- **Admin Panel** (`/admin/`) - Django admin interface (requires superuser)
-
-## 🔧 Configuration
-
-### Environment Variables
-
-For production deployment, set these environment variables:
-
-- `DEBUG` - Set to `False` for production
-- `SECRET_KEY` - Django secret key (generate a new one for production)
-- `ALLOWED_HOSTS` - Comma-separated list of allowed hosts
-- `DATABASE_URL` - Database connection string (optional)
-
-### Production Settings
-
-For production deployment, consider:
-
-1. **Update `settings.py`:**
-   - Use environment variables for sensitive data
-   - Configure production database (PostgreSQL recommended)
-   - Set up proper static/media file storage
-   - Enable security settings (CSRF, HTTPS, etc.)
-
-2. **Use a production database:**
-   - PostgreSQL, MySQL, or managed database service
-   - Update `DATABASES` setting in `settings.py`
-
-3. **Configure static files:**
-   - Use WhiteNoise (included) or CDN
-   - Set up S3 for media files
-
-4. **Security checklist:**
-
-   ```bash
-   python manage.py check --deploy
-   ```
-
-## 🧪 Testing
-
-Run the Django test suite:
+### Manual Local Setup
 
 ```bash
 cd django-site/fairwinds_challenge
+python3 -m venv venv
+source venv/bin/activate
+pip install -r ../requirements.txt
+python manage.py collectstatic --noinput
+python manage.py runserver
+```
+
+### Build Docker Image Locally
+
+```bash
+cd django-site
+docker build -t fairwinds-challenge:latest .
+docker run -p 8000:8000 fairwinds-challenge:latest
+```
+
+Access at `http://localhost:8000`
+
+## Infrastructure Details
+
+### AWS Resources Created
+
+- **VPC** - 10.0.0.0/16 with public/private subnets across 3 AZs
+- **EKS Cluster** - Kubernetes 1.33 with managed node group
+- **ECR Repository** - Private Docker registry with lifecycle policies
+- **ALB** - Application Load Balancer via AWS Load Balancer Controller
+- **IAM Roles** - Service accounts and node permissions
+- **Security Groups** - Network access controls
+
+### Terraform Configuration
+
+Default configuration (in `terraform/terraform.tfvars`):
+
+- **Region:** us-west-2
+- **Node Instance Type:** t3.medium
+- **Node Group Size:** 1-3 nodes (desired: 2)
+- **EKS Version:** 1.33
+
+To customize, edit `terraform/terraform.tfvars` before running `oneclick.sh`.
+
+### Kubernetes Resources
+
+- **Deployment:** 1 replica, 256Mi-512Mi memory, 250m-500m CPU
+- **Service:** ClusterIP on port 80 → container port 8000
+- **Ingress:** ALB with internet-facing scheme, HTTP on port 80
+- **Probes:** Liveness and readiness checks on `/`
+
+## 🔧 Manual Operations
+
+### Access the EKS Cluster
+
+```bash
+aws eks update-kubeconfig --region us-west-2 --name fairwinds-challenge-eks
+kubectl get pods
+kubectl get ingress
+```
+
+### View Application Logs
+
+```bash
+kubectl logs -l app=fairwinds-challenge
+```
+
+### Scale the Deployment
+
+```bash
+kubectl scale deployment fairwinds-challenge --replicas=3
+```
+
+### Update Application
+
+After making code changes:
+
+```bash
+./oneclick.sh
+```
+
+The script automatically:
+
+- Builds a new image with a unique timestamp tag
+- Pushes to ECR
+- Updates the Kubernetes deployment (triggers rollout)
+
+### Check Deployment Status
+
+```bash
+kubectl get deployment fairwinds-challenge
+kubectl rollout status deployment/fairwinds-challenge
+```
+
+## 📝 Application Pages
+
+- **Home** (`/`) - Welcome page with feature cards
+- **About** (`/about/`) - Project information and technology stack
+
+## Testing
+
+### Test Django Application
+
+```bash
+cd django-site/fairwinds_challenge
+source venv/bin/activate
 python manage.py test
+```
+
+### Validate Terraform
+
+```bash
+cd terraform
+terraform validate
+terraform fmt -check
 ```
 
 ## 📚 Technology Stack
 
-- **Backend Framework:** Django 5.2.7
-- **WSGI Server:** Gunicorn 23.0.0
-- **Static Files:** WhiteNoise 6.8.2
-- **Container:** Docker
-- **Orchestration:** Kubernetes
-- **Infrastructure:** Terraform, AWS EKS
-- **Frontend:** HTML5, CSS3 (Vanilla CSS)
+### Application
+
+- **Django** 5.2.7 - Web framework
+- **Gunicorn** 23.0.0 - WSGI server
+- **WhiteNoise** 6.11.0 - Static file serving
+- **psycopg2-binary** 2.9.10 - PostgreSQL adapter (for future use)
+
+### Infrastructure
+
+- **Terraform** ~> 1.13.3 - Infrastructure as Code
+- **AWS EKS** - Managed Kubernetes
+- **AWS ECR** - Container registry
+- **AWS VPC** - Network isolation
+- **AWS ALB** - Load balancing
+
+### Kubernetes
+
+- **Deployment** - Application workload
+- **Service** - Internal networking
+- **Ingress** - External access via ALB
+- **Helm** - AWS Load Balancer Controller

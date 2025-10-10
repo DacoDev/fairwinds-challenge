@@ -18,26 +18,31 @@ output "public_subnet_ids" {
   value       = module.vpc.public_subnets
 }
 
-# output "eks_cluster_id" {
-#   description = "EKS cluster ID"
-#   value       = module.eks.cluster_id
-# }
+output "ecr_repository_url" {
+  description = "ECR repository URL"
+  value       = aws_ecr_repository.fairwinds_challenge.repository_url
+}
 
-# output "eks_cluster_endpoint" {
-#   description = "Endpoint for EKS control plane"
-#   value       = module.eks.cluster_endpoint
-# }
+output "eks_cluster_id" {
+  description = "EKS cluster ID"
+  value       = module.eks.cluster_id
+}
 
-# output "eks_cluster_name" {
-#   description = "Kubernetes cluster name"
-#   value       = module.eks.cluster_name
-# }
+output "eks_cluster_endpoint" {
+  description = "Endpoint for EKS control plane"
+  value       = module.eks.cluster_endpoint
+}
 
-# output "eks_cluster_certificate_authority_data" {
-#   description = "Base64 encoded certificate data for cluster authentication"
-#   value       = module.eks.cluster_certificate_authority_data
-#   sensitive   = true
-# }
+output "eks_cluster_name" {
+  description = "Kubernetes cluster name"
+  value       = module.eks.cluster_name
+}
+
+output "eks_cluster_certificate_authority_data" {
+  description = "Base64 encoded certificate data for cluster authentication"
+  value       = module.eks.cluster_certificate_authority_data
+  sensitive   = true
+}
 
 output "configure_kubectl" {
   description = "Command to configure kubectl"
@@ -49,7 +54,7 @@ output "alb_hostname" {
   value       = try(kubernetes_ingress_v1.fairwinds_challenge.status[0].load_balancer[0].ingress[0].hostname, "pending")
 }
 
-output "django_app_url" {
+output "app_url" {
   description = "URL to access Django application"
   value       = "http://${try(kubernetes_ingress_v1.fairwinds_challenge.status[0].load_balancer[0].ingress[0].hostname, "pending")}"
 }

@@ -11,7 +11,7 @@ resource "kubernetes_deployment" "fairwinds_challenge" {
   }
 
   spec {
-    replicas = 3
+    replicas = 1
     revision_history_limit = 0
 
     selector {

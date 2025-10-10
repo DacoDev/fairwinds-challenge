@@ -41,8 +41,9 @@ module "vpc" {
 }
 
 resource "aws_subnet" "eks-controlplane-1" {
-  vpc_id     = module.vpc.vpc_id
-  cidr_block = var.eks_controlplane_cidrs[0]
+  vpc_id            = module.vpc.vpc_id
+  cidr_block        = var.eks_controlplane_cidrs[0]
+  availability_zone = data.aws_availability_zones.available.names[0]
 
   tags = {
     "Name"                                          = "${var.project_name}-eks-controlplane-1"
@@ -51,8 +52,10 @@ resource "aws_subnet" "eks-controlplane-1" {
 }
 
 resource "aws_subnet" "eks-controlplane-2" {
-  vpc_id     = module.vpc.vpc_id
-  cidr_block = var.eks_controlplane_cidrs[1]
+  vpc_id            = module.vpc.vpc_id
+  cidr_block        = var.eks_controlplane_cidrs[1]
+  availability_zone = data.aws_availability_zones.available.names[1]
+
   tags = {
     "Name"                                          = "${var.project_name}-eks-controlplane-2"
     "kubernetes.io/cluster/${var.project_name}-eks" = "shared"
@@ -60,9 +63,10 @@ resource "aws_subnet" "eks-controlplane-2" {
 }
 
 resource "aws_subnet" "eks-controlplane-3" {
+  vpc_id            = module.vpc.vpc_id
+  cidr_block        = var.eks_controlplane_cidrs[2]
+  availability_zone = data.aws_availability_zones.available.names[2]
 
-  vpc_id     = module.vpc.vpc_id
-  cidr_block = var.eks_controlplane_cidrs[2]
   tags = {
     "Name"                                          = "${var.project_name}-eks-controlplane-3"
     "kubernetes.io/cluster/${var.project_name}-eks" = "shared"
@@ -108,6 +112,21 @@ module "eks" {
     }
     external-dns = {
       addon_version = "v0.19.0-eksbuild.2"
+    }
+    kube-state-metrics = {
+      addon_version = "v2.17.0-eksbuild.2"
+    }
+    metrics-server = {
+      addon_version = "v0.8.0-eksbuild.2"
+    },
+    eks-node-monitoring-agent = {
+      addon_version = "v1.4.0-eksbuild.2"
+    }
+    cert-manager = {
+      addon_version = "v1.18.2-eksbuild.2"
+    }
+    eks-pod-identity-agent = {
+      addon_version = "v1.3.8-eksbuild.2"
     }
   }
 

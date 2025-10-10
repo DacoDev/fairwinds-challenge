@@ -1,49 +1,93 @@
 #!/usr/bin/env bash
 
 set -e
+set -o pipefail
 
-echo "Dale's Fairwinds Challenge - One-Click Deployment"
-echo "====================================================="
-echo "Default TF vars are set to us-west-2"
-echo ""
+log() { echo "$1"; }
 
-echo "Checking prerequisites..."
-
-if ! command -v docker &> /dev/null; then
-    echo "Docker not found. Please install Docker first."
+check_prereqs() {
+  for cmd in docker terraform aws; do
+    if ! command -v $cmd &> /dev/null; then
+      echo "$cmd not found. Please install it first."
+      exit 1
+    fi
+  done
+  
+  if ! aws sts get-caller-identity &> /dev/null; then
+    echo "AWS CLI not configured. Please run 'aws configure' first."
     exit 1
-fi
+  fi
+}
 
-if ! command -v terraform &> /dev/null; then
-    echo "Terraform not found. Please install Terraform first."
-    exit 1
-fi
+empty_ecr() {
+  local region=$1
+  if aws ecr describe-repositories --region "$region" --repository-names fairwinds-challenge >/dev/null 2>&1; then
+    local digests=$(aws ecr list-images --region "$region" --repository-name fairwinds-challenge --query 'imageIds[].imageDigest' --output text)
+    if [[ -n "$digests" ]]; then
+      for digest in $digests; do
+        aws ecr batch-delete-image --region "$region" --repository-name fairwinds-challenge --image-ids imageDigest=$digest >/dev/null 2>&1 || true
+      done
+    fi
+  fi
+}
 
-if ! command -v aws &> /dev/null; then
-    echo "AWS CLI not found. Please install AWS CLI first."
-    exit 1
-fi
+clean_k8s_state() {
+  terraform state rm kubernetes_deployment.fairwinds_challenge 2>/dev/null || true
+  terraform state rm kubernetes_service.fairwinds_challenge 2>/dev/null || true
+  terraform state rm kubernetes_ingress_v1.fairwinds_challenge 2>/dev/null || true
+  terraform state rm helm_release.aws_load_balancer_controller 2>/dev/null || true
+}
 
-# Check that AWS was configured and user has access to the account
-echo "Checking AWS credentials..."
-if ! aws sts get-caller-identity &> /dev/null; then
-    echo "AWS CLI is not configured. Please run 'aws configure' first."
-    exit 1
-fi
+destroy_mode() {
+  log "Destroying all resources..."
+  cd terraform
+  terraform init -input=false >/dev/null
+  
+  log "Emptying ECR before destroying resources..."
+  empty_ecr "$aws_region"
+  
+  log "Deleting Kubernetes workloads..."
+  terraform destroy -auto-approve \
+    -target=kubernetes_ingress_v1.fairwinds_challenge \
+    -target=kubernetes_service.fairwinds_challenge \
+    -target=kubernetes_deployment.fairwinds_challenge \
+    -target=helm_release.aws_load_balancer_controller || true
+  
+  log "Destroying infrastructure..."
+  terraform destroy -auto-approve || { clean_k8s_state; terraform destroy -auto-approve; }
+  
+  log "All resources destroyed."
+  exit 0
+}
 
-account_id=$(aws sts get-caller-identity --query Account --output text)
-aws_region=$(aws configure get region)
+wait_for_alb() {
+  if ! command -v kubectl &> /dev/null; then
+    terraform output -raw django_app_url 2>/dev/null || echo "pending"
+    return
+  fi
+  
+  eval "$(terraform output -raw configure_kubectl 2>/dev/null)" 2>/dev/null || true
+  
+  for i in {1..60}; do
+    local host=$(kubectl get ingress fairwinds-challenge-ingress -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)
+    [[ -n "$host" ]] && echo "http://$host" && return
+    sleep 5
+  done
+  echo "pending"
+}
 
-echo "AWS Account ID: $account_id"
-echo "AWS Region: $aws_region"
-echo ""
+# Main execution
+log "Checking prerequisites..."
+check_prereqs
+
+aws_region=$(aws configure get region 2>/dev/null)
+
+[[ "$1" =~ ^(--delete|-d|delete|--destroy|destroy)$ ]] && destroy_mode
 
 cd terraform
 
-# Stage 1: Create infrastructure (EKS, VPC, ECR) but not K8s workloads since we are using a local 
-# Docker image that will be pushed to ECR but the ECR wont exist yet since it's defined in the TF
-echo "Stage 1: Provisioning infrastructure (EKS, VPC, ECR)..."
-terraform init
+log "Stage 1: Provisioning infrastructure..."
+terraform init >/dev/null
 terraform apply -auto-approve \
   -target=module.vpc \
   -target=module.eks \
@@ -57,54 +101,39 @@ terraform apply -auto-approve \
   -target=aws_iam_role_policy_attachment.aws_load_balancer_controller \
   -target=helm_release.aws_load_balancer_controller
 
-echo ""
-echo "Getting ECR repository URL..."
-ecr_url=$(terraform output -raw ecr_repository_url)
-echo "ECR Repository: $ecr_url"
+ecr_url=$(terraform output -raw ecr_repository_url 2>/dev/null)
 
-echo ""
-echo "Logging into ECR..."
-aws ecr get-login-password --region $aws_region | docker login --username AWS --password-stdin $ecr_url
+log "Building and pushing Docker image..."
+aws ecr get-login-password --region $aws_region 2>/dev/null | docker login --username AWS --password-stdin $ecr_url >/dev/null
 
-# Build and push Docker image from local django-site directory
-echo ""
-echo "Building and pushing Docker image for linux/amd64..."
 cd ../django-site
-docker build --platform linux/amd64 -t fairwinds-challenge:latest .
-docker tag fairwinds-challenge:latest $ecr_url:latest
-docker push $ecr_url:latest
+IMAGE_TAG=$(date +%Y%m%d%H%M%S)
+docker build --platform linux/amd64 -q -t fairwinds-challenge:latest . >/dev/null
+docker tag fairwinds-challenge:latest $ecr_url:$IMAGE_TAG >/dev/null
+docker tag fairwinds-challenge:latest $ecr_url:latest >/dev/null
+docker push $ecr_url:$IMAGE_TAG >/dev/null
+docker push $ecr_url:latest >/dev/null
 
-# Deploy Kubernetes workloads with ECR image that was just pushed
 cd ../terraform
-echo ""
-echo "Deploying application to Kubernetes..."
+log "Deploying application to Kubernetes..."
 
-# Try to apply, handle identity mismatch error seen when pushing to ECR and applying the TF
-if ! terraform apply -auto-approve -var="django_image=$ecr_url:latest" 2>&1 | tee /tmp/tf_apply.log; then
+if ! terraform apply -auto-approve -var="django_image=$ecr_url:$IMAGE_TAG" 2>&1 | tee /tmp/tf_apply.log; then
   if grep -q "Unexpected Identity Change" /tmp/tf_apply.log; then
-    echo ""
-    echo "Detected Terraform state issue - fixing..."
-    # Remove problematic resources from state
-    terraform state rm kubernetes_deployment.fairwinds_challenge 2>/dev/null || true
-    terraform state rm kubernetes_service.fairwinds_challenge 2>/dev/null || true
-    terraform state rm kubernetes_ingress_v1.fairwinds_challenge 2>/dev/null || true
-    
-    # Retry apply
-    echo "Retrying deployment..."
-    terraform apply -auto-approve -var="django_image=$ecr_url:latest"
+    log "Fixing Terraform state issue..."
+    clean_k8s_state
+    terraform apply -auto-approve -var="django_image=$ecr_url:$IMAGE_TAG"
   else
-    echo "Terraform apply failed. Check logs above."
+    log "Terraform apply failed. Check logs above."
     exit 1
   fi
 fi
 
-# Get application URL
-echo ""
-echo "Deployment complete!"
-echo "=================================================="
-app_url=$(terraform output -raw django_app_url 2>/dev/null || echo "pending")
+log "Waiting for ALB (up to 5 minutes)..."
+app_url=$(wait_for_alb)
+
+if [[ "$app_url" == "pending" ]]; then
+  log "ALB not ready yet. Check: kubectl get ingress fairwinds-challenge-ingress"
+  exit 0
+fi
+
 echo "Application URL: $app_url"
-echo ""
-echo "Note: LoadBalancer may take a few minutes to provision."
-echo "Run this to check status:"
-echo "  kubectl get ingress fairwinds-challenge-ingress"

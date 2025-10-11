@@ -22,11 +22,13 @@ check_prereqs() {
 empty_ecr() {
   local region=$1
   if aws ecr describe-repositories --region "$region" --repository-names fairwinds-challenge >/dev/null 2>&1; then
-    local digests=$(aws ecr list-images --region "$region" --repository-name fairwinds-challenge --query 'imageIds[].imageDigest' --output text)
-    if [[ -n "$digests" ]]; then
-      for digest in $digests; do
-        aws ecr batch-delete-image --region "$region" --repository-name fairwinds-challenge --image-ids imageDigest=$digest >/dev/null 2>&1 || true
+    local images=$(aws ecr list-images --region "$region" --repository-name fairwinds-challenge --query 'imageIds[*].imageDigest' --output text 2>/dev/null)
+    if [[ -n "$images" ]]; then
+      local image_args=""
+      for digest in $images; do
+        image_args="$image_args imageDigest=$digest"
       done
+      aws ecr batch-delete-image --region "$region" --repository-name fairwinds-challenge --image-ids $image_args >/dev/null 2>&1 || true
     fi
   fi
 }
@@ -66,7 +68,7 @@ wait_for_alb() {
     return
   fi
   
-  eval "$(terraform output -raw configure_kubectl 2>/dev/null)" 2>/dev/null || true
+  eval "$(terraform output -raw configure_kubectl 2>/dev/null)" >/dev/null 2>&1 || true
   
   for i in {1..60}; do
     local host=$(kubectl get ingress fairwinds-challenge-ingress -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)

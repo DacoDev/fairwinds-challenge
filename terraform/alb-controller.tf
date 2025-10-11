@@ -52,7 +52,6 @@ resource "aws_iam_role_policy_attachment" "aws_load_balancer_controller" {
 }
 
 # Install AWS Load Balancer Controller via Helm
-# Version 1.13.0 as per AWS guide
 resource "helm_release" "aws_load_balancer_controller" {
   depends_on = [
     module.eks,

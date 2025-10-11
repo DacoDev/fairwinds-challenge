@@ -19,5 +19,4 @@ node_group_desired_size = 2
 node_instance_types     = ["t3a.small"]
 
 # Django Application
-# Update this after pushing to ECR: <account-id>.dkr.ecr.<region>.amazonaws.com/fairwinds-challenge:latest
 django_image = "fairwinds-challenge:latest"

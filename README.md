@@ -225,7 +225,6 @@ terraform fmt -check
 - **Django** 5.2.7 - Web framework
 - **Gunicorn** 23.0.0 - WSGI server
 - **WhiteNoise** 6.11.0 - Static file serving
-- **psycopg2-binary** 2.9.10 - PostgreSQL adapter (for future use)
 
 ### Infrastructure
 

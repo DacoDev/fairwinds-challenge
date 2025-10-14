@@ -2,6 +2,14 @@
 
 A Django web application deployed on AWS EKS using Terraform for infrastructure management. Features a one-click deployment script that provisions infrastructure with Terraform, builds and pushes Docker images from your local machine, and deploys the application to Kubernetes.
 
+I chose Django as the front-end because it is a relatively batteries-included framework and is in Python since I likely know that best. I have worked with Vue, Next, and React with TypeScript in the past but that would require a lot more upfront work in a situation where I do not need to be extensible.
+
+The oneclick.sh script was written to be as easy to use as possible, with safeguards around pre-run checks and validation. It could very easily be ported to run in CI/CD on any major platform and broken up in to seperate steps. From my testing, the script is able to recover from failures in execution mainly due to TerraForms resilience; the rest of the steps are mostly idempotent or are simply re-run such as the Docker image build.
+
+Integrating with ECR was a no-brainer, if this were production I would use a better tagging scheme but in this case I simply want the latest to run.
+
+For the EKS cluster, I manually configured the basic required addons from what I've seen and used in my production clusters. There are more configurations I would want to do around the metrics, logging, and observability but since we're not integrating it with anything else at this stage it's unnecessary.
+
 ## Features
 
 - **Django 5.2** - Modern Python web framework
@@ -10,7 +18,6 @@ A Django web application deployed on AWS EKS using Terraform for infrastructure 
 - **One-Click Deployment** - Automated build, push, and deploy
 - **ECR Integration** - Private Docker registry with lifecycle policies
 - **ALB Ingress** - AWS Load Balancer Controller for external access
-- **WhiteNoise** - Static file serving in production
 
 ## Prerequisites
 

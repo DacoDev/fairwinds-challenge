@@ -84,6 +84,8 @@ Application URL: http://k8s-default-fairwind-xxxxx.us-west-2.elb.amazonaws.com
 ```bash
 ./oneclick.sh -d
 ./oneclick.sh delete
+./oneclick.sh --destroy
+./oneclick.sh destroy
 ```
 
 ## Local Development
